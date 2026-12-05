@@ -1,0 +1,6 @@
+{
+  "name": "BaatCheet",
+  "description": "Real-time 1-on-1 personal chat app to connect and message privately with friends.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,309 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.email is string && data.email.size() <= 120 &&
+             data.photoUrl is string && data.photoUrl.size() <= 500 &&
+             data.friendCode is string && data.friendCode.size() >= 6 && data.friendCode.size() <= 20 &&
+             data.friendCode.matches('^[A-Z0-9\\-]+$') &&
+             data.statusMessage is string && data.statusMessage.size() <= 140;
+    }
+
+    function isValidFriendCode(data) {
+      return data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128 &&
+             data.code is string && data.code.size() >= 6 && data.code.size() <= 20 &&
+             data.code.matches('^[A-Z0-9\\-]+$') &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.photoUrl is string && data.photoUrl.size() <= 500 &&
+             data.statusMessage is string && data.statusMessage.size() <= 140;
+    }
+
+    function isValidParticipantPair(uids, u1, u2) {
+      return uids is list &&
+             uids.size() == 2 &&
+             uids[0] is string && uids[0].size() >= 1 && uids[0].size() <= 128 &&
+             uids[1] is string && uids[1].size() >= 1 && uids[1].size() <= 128 &&
+             uids[0] == u1 &&
+             uids[1] == u2 &&
+             u1 < u2;
+    }
+
+    function isValidChatRoom(data) {
+      return data.user1Uid is string && data.user1Uid.size() >= 1 && data.user1Uid.size() <= 128 &&
+             data.user2Uid is string && data.user2Uid.size() >= 1 && data.user2Uid.size() <= 128 &&
+             isValidParticipantPair(data.participantUids, data.user1Uid, data.user2Uid) &&
+             data.user1Name is string && data.user1Name.size() >= 1 && data.user1Name.size() <= 60 &&
+             data.user1Photo is string && data.user1Photo.size() <= 500 &&
+             data.user2Name is string && data.user2Name.size() >= 1 && data.user2Name.size() <= 60 &&
+             data.user2Photo is string && data.user2Photo.size() <= 500 &&
+             data.lastMessageText is string && data.lastMessageText.size() <= 500 &&
+             data.lastMessageSenderId is string && data.lastMessageSenderId.size() <= 128 &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128;
+    }
+
+    function isValidMessage(data) {
+      return data.chatId is string && isValidId(data.chatId) &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 60 &&
+             data.participantUids is list &&
+             data.participantUids.size() == 2 &&
+             data.participantUids[0] is string && data.participantUids[0].size() >= 1 && data.participantUids[0].size() <= 128 &&
+             data.participantUids[1] is string && data.participantUids[1].size() >= 1 && data.participantUids[1].size() <= 128 &&
+             data.participantUids[0] < data.participantUids[1] &&
+             data.text is string && data.text.size() >= 1 && data.text.size() <= 2000 &&
+             data.replyToMessageId is string && data.replyToMessageId.size() <= 128 &&
+             data.replyToPreview is string && data.replyToPreview.size() <= 120 &&
+             data.reaction is string && data.reaction.size() <= 16 &&
+             data.edited is bool &&
+             data.deleted is bool;
+    }
+
+    // 1. Private owner-only user profile (isolates email PII)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if isSignedIn() && request.auth.uid == userId;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email', 'photoUrl',
+                         'friendCode', 'statusMessage', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'email', 'photoUrl',
+                         'friendCode', 'statusMessage', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       request.auth.uid == userId &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'email', 'photoUrl', 'friendCode', 'statusMessage', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    // 2. Exact-match Friend Code lookup (no list access to prevent scraping, no PII)
+    match /friend_codes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(code) &&
+                       incoming().uid == request.auth.uid &&
+                       incoming().code == code &&
+                       incoming().keys().hasAll([
+                         'uid', 'code', 'displayName', 'photoUrl', 'statusMessage', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'uid', 'code', 'displayName', 'photoUrl', 'statusMessage', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidFriendCode(incoming()) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(code) &&
+                       existing().uid == request.auth.uid &&
+                       isValidFriendCode(incoming()) &&
+                       incoming().uid == existing().uid &&
+                       incoming().code == existing().code &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'photoUrl', 'statusMessage', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(code) && existing().uid == request.auth.uid;
+    }
+
+    // 3. 1-on-1 Personal Chat Rooms
+    match /chats/{chatId} {
+      allow get: if isSignedIn() &&
+                    isValidId(chatId) &&
+                    (request.auth.uid in existing().participantUids);
+
+      allow list: if isSignedIn() &&
+                     (request.auth.uid in resource.data.participantUids);
+
+      allow create: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       isValidChatRoom(incoming()) &&
+                       (request.auth.uid in incoming().participantUids) &&
+                       incoming().createdBy == request.auth.uid &&
+                       chatId == (incoming().user1Uid + '_' + incoming().user2Uid) &&
+                       incoming().keys().hasAll([
+                         'participantUids', 'user1Uid', 'user1Name', 'user1Photo',
+                         'user2Uid', 'user2Name', 'user2Photo',
+                         'lastMessageText', 'lastMessageSenderId', 'lastMessageAt',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'participantUids', 'user1Uid', 'user1Name', 'user1Photo',
+                         'user2Uid', 'user2Name', 'user2Photo',
+                         'lastMessageText', 'lastMessageSenderId', 'lastMessageAt',
+                         'createdBy', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().lastMessageAt is timestamp && incoming().lastMessageAt <= request.time &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time;
+
+      allow update: if isSignedIn() &&
+                       isValidId(chatId) &&
+                       isValidChatRoom(incoming()) &&
+                       (request.auth.uid in existing().participantUids) &&
+                       incoming().participantUids == existing().participantUids &&
+                       incoming().user1Uid == existing().user1Uid &&
+                       incoming().user2Uid == existing().user2Uid &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       (
+                         // Action 1: Send new message summary update
+                         (
+                           incoming().lastMessageSenderId == request.auth.uid &&
+                           incoming().lastMessageAt is timestamp && incoming().lastMessageAt <= request.time &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'lastMessageText', 'lastMessageSenderId', 'lastMessageAt', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Edit/delete last message preview by its sender
+                         (
+                           existing().lastMessageSenderId == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'lastMessageText', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 3: User 1 syncs their own profile display name/photo
+                         (
+                           request.auth.uid == existing().user1Uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'user1Name', 'user1Photo', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 4: User 2 syncs their own profile display name/photo
+                         (
+                           request.auth.uid == existing().user2Uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'user2Name', 'user2Photo', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if false;
+
+      // 4. Messages Subcollection (participantUids denormalized for local allow list evaluation)
+      match /messages/{messageId} {
+        allow get: if isSignedIn() &&
+                      isValidId(chatId) &&
+                      isValidId(messageId) &&
+                      (request.auth.uid in existing().participantUids);
+
+        allow list: if isSignedIn() &&
+                       (request.auth.uid in resource.data.participantUids);
+
+        allow create: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         isValidMessage(incoming()) &&
+                         incoming().chatId == chatId &&
+                         incoming().senderId == request.auth.uid &&
+                         (request.auth.uid in incoming().participantUids) &&
+                         incoming().edited == false &&
+                         incoming().deleted == false &&
+                         incoming().reaction == '' &&
+                         incoming().keys().hasAll([
+                           'chatId', 'senderId', 'senderName', 'participantUids', 'text',
+                           'replyToMessageId', 'replyToPreview', 'reaction', 'edited', 'deleted',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'chatId', 'senderId', 'senderName', 'participantUids', 'text',
+                           'replyToMessageId', 'replyToPreview', 'reaction', 'edited', 'deleted',
+                           'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         exists(/databases/$(database)/documents/chats/$(chatId)) &&
+                         incoming().participantUids == get(/databases/$(database)/documents/chats/$(chatId)).data.participantUids;
+
+        allow update: if isSignedIn() &&
+                         isValidId(chatId) &&
+                         isValidId(messageId) &&
+                         isValidMessage(incoming()) &&
+                         (request.auth.uid in existing().participantUids) &&
+                         existing().deleted == false &&
+                         incoming().chatId == existing().chatId &&
+                         incoming().senderId == existing().senderId &&
+                         incoming().participantUids == existing().participantUids &&
+                         incoming().replyToMessageId == existing().replyToMessageId &&
+                         incoming().replyToPreview == existing().replyToPreview &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         (
+                           // Action 1: Sender edits message text
+                           (
+                             existing().senderId == request.auth.uid &&
+                             incoming().deleted == false &&
+                             incoming().edited == true &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'text', 'edited', 'updatedAt'
+                             ])
+                           ) ||
+                           // Action 2: Sender soft-deletes message
+                           (
+                             existing().senderId == request.auth.uid &&
+                             incoming().deleted == true &&
+                             incoming().text == 'Message deleted' &&
+                             incoming().reaction == '' &&
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'text', 'deleted', 'reaction', 'updatedAt'
+                             ])
+                           ) ||
+                           // Action 3: Either participant toggles/sets an emoji reaction
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly([
+                               'reaction', 'updatedAt'
+                             ])
+                           )
+                         );
+
+        allow delete: if false;
+      }
+    }
+  }
+}

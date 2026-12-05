@@ -1,0 +1,51 @@
+<resources>
+    <string name="app_name">BaatCheet</string>
+    <string name="tagline">अपनों से सुरक्षित, निजी और रियल-टाइम बातचीत</string>
+    <string name="sign_in_with_google">Google से साइन इन करें</string>
+    <string name="sign_in_subtitle">अपने दोस्त के साथ पर्सनल चैट शुरू करने के लिए अपने Google खाते से जुड़ें।</string>
+    <string name="feature_private_title">100% निजी चैट</string>
+    <string name="feature_private_desc">केवल आप और आपका दोस्त ही संदेश देख सकते हैं</string>
+    <string name="feature_code_title">आसान फ्रेंड कोड</string>
+    <string name="feature_code_desc">अपना यूनिक कोड शेयर करें और तुरंत जुड़ें</string>
+    <string name="feature_realtime_title">रियल-टाइम मैसेजिंग</string>
+    <string name="feature_realtime_desc">तुरंत संदेश, रिएक्शन, रिप्लाई और एडिट सुविधा</string>
+
+    <string name="your_friend_code">आपका फ्रेंड कोड</string>
+    <string name="copy_code">कोड कॉपी करें</string>
+    <string name="share_code">शेयर करें</string>
+    <string name="code_copied">फ्रेंड कोड कॉपी हो गया!</string>
+    <string name="add_friend">दोस्त जोड़ें</string>
+    <string name="search_chats_hint">चैट खोजें…</string>
+    <string name="no_chats_title">अभी कोई बातचीत नहीं है</string>
+    <string name="no_chats_subtitle">अपना फ्रेंड कोड अपने दोस्त को भेजें या उनका कोड डालकर पर्सनल चैट शुरू करें।</string>
+    <string name="enter_friend_code_title">दोस्त का कोड डालें</string>
+    <string name="enter_friend_code_hint">जैसे: BC-7K9M2P</string>
+    <string name="lookup_friend">दोस्त खोजें</string>
+    <string name="start_chat">चैट शुरू करें</string>
+    <string name="cancel">रद्द करें</string>
+    <string name="save">सहेजें</string>
+    <string name="sign_out">साइन आउट</string>
+    <string name="profile_title">आपकी प्रोफ़ाइल</string>
+    <string name="display_name_label">आपका नाम</string>
+    <string name="status_label">स्टेटस संदेश</string>
+    <string name="message_input_hint">संदेश लिखें…</string>
+    <string name="send_message_desc">संदेश भेजें</string>
+    <string name="back_desc">वापस जाएं</string>
+    <string name="profile_desc">प्रोफ़ाइल खोलें</string>
+    <string name="message_deleted_label">यह संदेश हटा दिया गया</string>
+    <string name="edited_label">संपादित</string>
+    <string name="reply_action">जवाब दें</string>
+    <string name="copy_action">कॉपी करें</string>
+    <string name="edit_action">संपादित करें</string>
+    <string name="delete_action">हटाएं</string>
+    <string name="chat_private_subtitle">निजी 1-ऑन-1 चैट</string>
+    <string name="empty_conversation_title">बातचीत शुरू करें</string>
+    <string name="empty_conversation_subtitle">यह आपकी निजी चैट है। नीचे से कोई संदेश भेजकर शुरुआत करें।</string>
+    <string name="select_chat_placeholder">बातचीत देखने के लिए बाईं ओर से कोई चैट चुनें या नया दोस्त जोड़ें।</string>
+
+    <string name="err_invalid_code">कृपया सही फ्रेंड कोड डालें (जैसे BC-7K9M2P)</string>
+    <string name="err_friend_not_found">इस कोड का कोई दोस्त नहीं मिला। कृपया कोड जांचें।</string>
+    <string name="err_self_code">यह आपका अपना कोड है! अपने दोस्त का कोड डालें।</string>
+    <string name="err_generic">कुछ समस्या आ गई। कृपया फिर से प्रयास करें।</string>
+    <string name="share_invite_template">BaatCheet पर मुझसे पर्सनल चैट करने के लिए मेरा फ्रेंड कोड इस्तेमाल करें: %1$s</string>
+</resources>
